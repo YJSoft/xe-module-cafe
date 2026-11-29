@@ -12,6 +12,8 @@
         var $homepage_info = null;
 
         function init() {
+            if(strpos((string)$this->act,'dispHomepageAdmin') === 0 && strpos($this->act,'dispHomepageAdminSite') !== 0
+                && !VirtualSite::administrator()) return $this->stop('msg_is_not_administrator');
             VirtualSite::enableManagementForms();
             if(strpos($this->act,'HomepageAdminSite')!==false) {
 				$oModuleModel = &getModel('module');
