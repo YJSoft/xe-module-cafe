@@ -28,7 +28,7 @@
 		<div class="cafeList">
 
 			<div class="cafeListBody">
-                <!--@if(count($homepage_list))-->
+                <!--@if(!empty($homepage_list))-->
 				<ul class="memberList">
                     <!--@foreach($homepage_list as $val)-->
 					<li>
@@ -99,7 +99,7 @@
 		
 			<div class="cafeSection cafeUpdate">
 				<h2>{$lang->newest_comment}</h2>
-                <!--@if(count($newest_comments))-->
+                <!--@if(!empty($newest_comments))-->
 				<ul>
                     <!--@foreach($newest_comments as $val)-->
 					<li><a href="{getFullUrl('','document_srl',$val->document_srl)}">{$val->getSummary(36)}</a> <span class="cafeMeta"><a class="userName member_{$val->get('member_srl')}">{$val->getNickName()}</a> <span class="ymd">{$val->getRegdate("y.m.d")}</span> <span class="hm">{$val->getRegdate("H:i")}</span></span></li>

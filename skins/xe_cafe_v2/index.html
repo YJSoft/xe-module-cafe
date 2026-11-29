@@ -143,7 +143,7 @@
 
 	<!-- new_cafe -->
 	<div id="newCafeContent" class="new_cafe" <!--@if($currentpage=='newCafeContent')-->style="display:block"<!--@else-->style="display:none"<!--@end-->>
-		<!--@if(count($homepage_list))-->
+		<!--@if(!empty($homepage_list))-->
 			<ul class="cafe_list">
 				<!--@foreach($homepage_list as $val)-->
 					<li>

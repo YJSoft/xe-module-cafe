@@ -5,6 +5,8 @@ require_once(_XE_PATH_.'modules/homepage/homepage.view.php');
 class homepageMobile extends homepageView {
 	function init()
 	{
+            VirtualSite::enableManagementForms();
+	    $args = new stdClass();
 			$template_path = sprintf("%sm.skins/%s/",$this->module_path, $this->module_info->mskin);
             if(!is_dir($template_path)||!$this->module_info->skin) {
                 $this->module_info->mskin = 'blue_Fly';
@@ -23,6 +25,7 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispHomepageIndex() {
+	    $myargs = new stdClass();
 		parent::dispHomepageIndex();
 		$homepage_list = Context::get('homepage_list');
 
@@ -53,6 +56,7 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispHomepageMyCafe() {
+	    $myargs = new stdClass();
 		$logged_info = Context::get('logged_info');
 		
 		if($logged_info->member_srl) {
@@ -60,7 +64,7 @@ class homepageMobile extends homepageView {
 			$myargs->page = Context::get('page');
 			$output = executeQueryArray('homepage.getMyCafeList', $myargs);
 
-			if($output->data && count($output->data)) {
+			if($output->data && !empty($output->data)) {
                 foreach($output->data as $key => $val) {
                     $banner_src = 'files/attach/cafe_banner/'.$val->site_srl.'.jpg';
                     if(file_exists(_XE_PATH_.$banner_src)) $output->data[$key]->cafe_banner = $banner_src.'?rnd='.filemtime(_XE_PATH_.$banner_src);
@@ -84,6 +88,7 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispHomepageNewestDoc() {
+	    $args = new stdClass();
 		$oDocumentModel = &getModel('document');
 		$args->list_count = 10;
 		$output = executeQueryArray('homepage.getNewestDocuments', $args);
@@ -104,6 +109,7 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispMobileCafeSite() {
+	    $args = new stdClass();
 		$vars = Context::getRequestVars();
 		$args->site_srl = $vars->site_srl;
 		$args->list_count = 10;
@@ -115,6 +121,8 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispSiteCafeItems() {
+	    $args = new stdClass();
+	    $widget_info = new stdClass();
 		$vars = Context::getRequestVars();
 		$oHomepageModel = &getModel('homepage');
 
@@ -125,7 +133,7 @@ class homepageMobile extends homepageView {
 		$php_file = sprintf('%sfiles/cache/menu/%d.php', _XE_PATH_, $menu_srl);
 		@include($php_file);
 		         
-		if($args->start_depth == 2 && count($menu->list)) {
+		if($args->start_depth == 2 && !empty($menu->list)) {
 			$t_menu = null;
 			foreach($menu->list as $key => $val) {
 				if($val['selected']) {
@@ -151,12 +159,12 @@ class homepageMobile extends homepageView {
 	}
 
 	function _arrangeMenu(&$menu, $list, $depth) {
-		if(!count($list)) return;
+		if(empty($list)) return;
 		$idx = 0;
 		$list_order = array();
 		foreach($list as $key => $val) {
 			if(!$val['text']) continue;
-			$obj = null;
+			$obj = new stdClass();
 			$obj->href = $val['href'];
 			$obj->url = $val['url'];
 			$obj->node_srl = $val['node_srl'];
@@ -197,13 +205,15 @@ class homepageMobile extends homepageView {
 			}
 			$menu[$key] = $obj;
 
-			if(count($val['list'])) $this->_arrangeMenu($menu, $val['list'], $depth+1);
+			if(!empty($val['list'])) $this->_arrangeMenu($menu, $val['list'], $depth+1);
 		}
 		$menu[$list_order[0]]->first = true;
 		$menu[$list_order[count($list_order)-1]]->last = true;
 	}
 
 	function dispCafeSiteInfo() {
+	    $myargs = new stdClass();
+	    $cafeSiteInfo = new stdClass();
 		$oModuleModel = &getModel('module');
 		$oHomepageModel = &getModel('homepage');
 
@@ -258,6 +268,7 @@ class homepageMobile extends homepageView {
 	}
 
 	function dispHomepageDocs() {
+	    $args = new stdClass();
 		$oDocumentModel = &getModel('document');
 		$vars = Context::getRequestVars();
 		$args->search_keyword = $vars->search_keyword;

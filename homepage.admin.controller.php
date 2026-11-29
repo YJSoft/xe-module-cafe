@@ -14,6 +14,9 @@
          * @brief 카페 설정
          **/
         function procHomepageAdminInsertConfig() {
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1,'msg_not_permitted');
+            $args = new stdClass();
+            $module_args = new stdClass();
             global $lang;
             $oModuleController = &getController('module');
             $oModuleModel = &getModel('module');
@@ -38,10 +41,11 @@
             // 개별 카페 인 경우
             $site_srl = $vars->site_srl;
             if($site_srl) {
+                if(!$oHomepageModel->getHomepageInfo($site_srl)) return new BaseObject(-1,'msg_invalid_request');
                 $oModuleController->insertModulePartConfig('homepage', $site_srl, $args);
                 $homepage_info = $oHomepageModel->getHomepageInfo($site_srl);
 				
-				unset($args);
+				$args = new stdClass();
 				$args->site_srl = $vars->site_srl;
 				$args->default_layout = $vars->default_layout;
 				$this->insertLayout($args,$homepage_info);
@@ -54,12 +58,12 @@
                 $args->default_domain = $vars->default_domain;
                 if(strpos($args->default_domain,':')===false) $args->default_domain = 'http://'.$args->default_domain;
                 if(substr($args->default_domain,-1)!='/') $args->default_domain .= '/';
-                if($args->access_type != 'vid' && !$args->default_domain) return new Object(-1,sprintf($lang->filter->isnull, $lang->domain));
+                if($args->access_type != 'vid' && !$args->default_domain) return new BaseObject(-1,sprintf($lang->filter->isnull, $lang->domain));
 
                 $args->cafe_main_mid = $vars->cafe_main_mid;
                 $args->browser_title = $vars->browser_title;
                 if(!$args->browser_title) $args->browser_title = 'cafeXE';
-                if(!$args->cafe_main_mid) return new Object(-1,sprintf($lang->filter->isnull,$lang->cafe_main_mid));
+                if(!$args->cafe_main_mid) return new BaseObject(-1,sprintf($lang->filter->isnull,$lang->cafe_main_mid));
                 $args->skin = $vars->skin;
                 if(!$args->skin) $args->skin = 'xe_cafe_v2';
 
@@ -98,7 +102,7 @@
                     if(!$output->toBool()) return $output;
                 }
 
-                $module_info = $oModuleModel->getModuleInfoByMid($mid, 0);
+                $module_info = $oModuleModel->getModuleInfoByMid($args->cafe_main_mid, 0);
                 $args->module_srl = $module_info->module_srl;
 				if(in_array($vars->creation_default,array('member','group')))
 				{
@@ -113,6 +117,9 @@
 
 		function insertLayout($args,$homepage_info,$layout_type = "P")
 		{
+		    $home_args = new stdClass();
+		    $extra_vars = new stdClass();
+		    $layout_args = new stdClass();
 			$oLayoutModel = &getModel('layout');
 			$oLayoutAdminController = &getAdminController('layout');
 			if($layout_type != 'M')
@@ -121,6 +128,7 @@
 				$layout_srl = $homepage_info->mlayout_srl;
 
 			$layout_info = $oLayoutModel->getLayout($layout_srl);
+            if($layout_info && $layout_info->site_srl != $args->site_srl) return new BaseObject(-1,'msg_invalid_request');
 
 			if(!$layout_info || $layout_info->layout != $args->default_layout) 
 			{
@@ -137,7 +145,7 @@
 				}
 				else
 				{
-					if($layout_info->extra_var && count($layout_info->extra_var)) 
+					if(!empty($layout_info->extra_var))
 					{
 						foreach($layout_info->extra_var as $key => $val) $extra_vars->{$key} = $val->value;
 					}
@@ -169,6 +177,7 @@
          * site id보다 domain이 우선 순위를 가짐
          **/
         function procHomepageAdminInsertHomepage() {
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1,'msg_not_permitted');
             $title = Context::get('cafe_title');
 
             $domain = preg_replace('/^(http|https):\/\//i','', trim(Context::get('domain')));
@@ -177,8 +186,8 @@
             if($domain && $vid) unset($vid);
             if(!$domain && $vid) $domain = $vid;
 
-            if(!$title) return new Object(-1, 'msg_invalid_request');
-            if(!$domain) return new Object(-1, 'msg_invalid_request');
+            if(!$title) return new BaseObject(-1, 'msg_invalid_request');
+            if(!$domain) return new BaseObject(-1, 'msg_invalid_request');
 
             $output = $this->insertHomepage($title, $domain);
 
@@ -198,6 +207,25 @@
         }
 
         function insertHomepage($title, $domain) {
+            $guard = VirtualSite::lockNames();
+            if(!$guard->toBool()) return $guard;
+            $db = DB::getInstance();
+            $db->begin();
+            $r = $this->createHomepage($title,$domain);
+            if(!$r->toBool()) { $db->rollback(); VirtualSite::clearCache(); return $r; }
+            $db->commit();
+            VirtualSite::clearCache();
+            return $r;
+        }
+
+        private function createHomepage($title, $domain) {
+            $info = new stdClass();
+            $lang_args = new stdClass();
+            $layout = new stdClass();
+            $menu_args = new stdClass();
+            $layout_module_args = new stdClass();
+            $args = new stdClass();
+            $site_args = new stdClass();
             $oModuleController = &getController('module');
             $oModuleAdminController = &getAdminController('module');
             $oModuleModel = &getModel('module');
@@ -209,12 +237,14 @@
             $oEditorController = &getAdminController('editor');
             $oMenuAdminController = &getAdminController('menu');
 
+            $info->module = new stdClass();
             $info->title = $title;
             $info->domain = $domain;
 
 			// 언어 코드 추출
 
-			$supported_lang = Context::loadLangSupported();
+			$defined_lang = array();
+            $supported_lang = Context::loadLangSupported();
 			$now_lang_prefix = Context::getLangType();
 
 			foreach($supported_lang as $lang_prefix => $lang_text)
@@ -223,11 +253,12 @@
 				Context::loadLang(_XE_PATH_.'modules/homepage/lang/');
 				$default_menus = Context::getLang('default_menus');
 
-				if(!count($default_menus)) continue;
+				if(empty($default_menus)) continue;
 
 				foreach($default_menus as $key => $val) 
 				{
-					$defined_lang[$lang_prefix]->{$key} = $val;
+					if(!isset($defined_lang[$lang_prefix])) $defined_lang[$lang_prefix] = new stdClass();
+                    $defined_lang[$lang_prefix]->{$key} = $val;
 				}
 			}
 			$default_menus = null;
@@ -242,7 +273,7 @@
             // 언어 코드 등록 (홈, 공지사항, 등업신청, 자유게시판, 전체 글 보기, 한줄이야기, 카페앨범, 메뉴등)
             foreach($defined_lang as $lang_code => $v) {
                 foreach($v as $key => $val) {
-                    unset($lang_args);
+                    $lang_args = new stdClass();
                     $lang_args->site_srl = $info->site_srl;
                     $lang_args->name = $key;
                     $lang_args->lang_code = $lang_code;
@@ -259,63 +290,54 @@
             $info->layout_srl = $this->makeLayout($info->site_srl, $title,$homepage_config->default_layout);
             $info->mlayout_srl = $this->makeLayout($info->site_srl, $title,$homepage_config->default_mlayout,'M');
 
+            if($info->layout_srl instanceof BaseObject) return $info->layout_srl;
+            if($info->mlayout_srl instanceof BaseObject) return $info->mlayout_srl;
+
             // 기본 게시판+페이지 생성
             $info->module->home_srl = getNextSequence();
             $info->module->home_mid = $this->makePage($info->site_srl, $info->module->home_srl, 'home', '$user_lang->home', $info->layout_srl, $this->getHomeContent(),$info->mlayout_srl);
             $info->module->notice_mid = $this->makeBoard($info->site_srl, 'notice', '$user_lang->notice', $info->layout_srl,$info->mlayout_srl);
             $info->module->freeboard_mid = $this->makeBoard($info->site_srl, 'freeboard', '$user_lang->freeboard', $info->layout_srl,$info->mlayout_srl);
 
+            foreach(array($info->module->home_mid,$info->module->notice_mid,$info->module->freeboard_mid) as $mid) if($mid instanceof BaseObject) return $mid;
             // 메뉴 생성
             $info->menu_srl = $this->makeMenu($info->site_srl, $title, 'Main Menu');
 
+            if($info->menu_srl instanceof BaseObject) return $info->menu_srl;
+
             // menu 설정
-            $this->insertMenuItem($info->menu_srl, 0, $info->module->home_mid, '$user_lang->home');
-            $this->insertMenuItem($info->menu_srl, 0, $info->module->notice_mid, '$user_lang->notice');
-            $this->insertMenuItem($info->menu_srl, 0, $info->module->freeboard_mid, '$user_lang->freeboard');
+            $output = $this->insertMenuItem($info->menu_srl, 0, $info->module->home_mid, '$user_lang->home');
+            if($output instanceof BaseObject) return $output;
+            $output = $this->insertMenuItem($info->menu_srl, 0, $info->module->notice_mid, '$user_lang->notice');
+            if($output instanceof BaseObject) return $output;
+            $output = $this->insertMenuItem($info->menu_srl, 0, $info->module->freeboard_mid, '$user_lang->freeboard');
+            if($output instanceof BaseObject) return $output;
 
             // layout의 설정
             $layout_args = $oLayoutModel->getLayout($info->layout_srl);
             $layout->colorset = 'white';
 
             // vid 형식일 경우
-            if(isSiteID($domain)) $layout->index_url = getFullSiteUrl($domain, '');
-            else $layout->index_url = 'http://'.$domain;
+            $layout->index_url = VirtualSite::publicUrl(VirtualSite::lookup($info->site_srl));
             $layout->main_menu = $info->menu_srl;
 
             $layout_args->extra_vars = serialize($layout);
             $oLayoutController->updateLayout($layout_args);
 
-            // 생성된 게시판/ 페이지들의 레이아웃 변경
-            $menu_args->menu_srl = $info->menu_srl;
-            $output = executeQueryArray('layout.getLayoutModules', $menu_args);
-            $modules = array();
-            foreach($info->module as $module_srl) $modules[] = $module_srl;
-            $layout_module_args->layout_srl = $info->layout_srl;
-            $layout_module_args->module_srls = implode(',',$modules);
-            $output = executeQuery('layout.updateModuleLayout', $layout_module_args);
-
-			//모바일 레이아웃 
+            //모바일 레이아웃
 			if($info->mlayout_srl) 
 			{
            	 // layout의 설정
             	$layout_args = $oLayoutModel->getLayout($info->mlayout_srl);
 
             	// vid 형식일 경우
-            	if(isSiteID($domain)) $layout->index_url = getFullSiteUrl($domain, '');
-            	else $layout->index_url = 'http://'.$domain;
+                $layout->index_url = VirtualSite::publicUrl(VirtualSite::lookup($info->site_srl));
             	$layout->main_menu = $info->menu_srl;
 
             	$layout_args->extra_vars = serialize($layout);
             	$oLayoutController->updateLayout($layout_args);
 
-            	// 생성된 게시판/ 페이지들의 레이아웃 변경
-            	$menu_args->menu_srl = $info->menu_srl;
-            	$output = executeQueryArray('layout.getLayoutModules', $menu_args);
-            	$modules = array();
-            	foreach($info->module as $module_srl) $modules[] = $module_srl;
-            	$layout_module_args->layout_srl = $info->mlayout_srl;
-            	$layout_module_args->module_srls = implode(',',$modules);
-            	$output = executeQuery('layout.updateModuleLayout', $layout_module_args);
+
 			}
 
             // 홈페이지 등록
@@ -328,68 +350,62 @@
 			// for mobile skin - 12.05.31
 			$args->second_menu_srl = $info->second_menu_srl?$info->second_menu_srl:0;
             $output = executeQuery('homepage.insertHomepage', $args);
+            if(!$output->toBool()) return $output;
 
             // site의 index_module_srl 을 변경
             $site_args->site_srl = $info->site_srl;
             $site_args->index_module_srl = $info->module->home_srl;
             $site_args->domain = $domain;
-            $oModuleController->updateSite($site_args);
+            $output = $oModuleController->updateSite($site_args);
+            if(!$output->toBool()) return $output;
 
             // 기본그룹 추가
-            unset($args);
+            $args = new stdClass();
             $args->title = '$user_lang->default_group1';
             $args->is_default = 'Y';
             $args->is_admin = 'N';
             $args->site_srl = $info->site_srl;
-            $oMemberAdminController->insertGroup($args);
+            $output = $oMemberAdminController->insertGroup($args);
+            if(!$output->toBool()) return $output;
 
-            unset($args);
+            $args = new stdClass();
             $args->title = '$user_lang->default_group2';
             $args->is_default = 'N';
             $args->is_admin = 'N';
             $args->site_srl = $info->site_srl;
-            $oMemberAdminController->insertGroup($args);
+            $output = $oMemberAdminController->insertGroup($args);
+            if(!$output->toBool()) return $output;
 
-            unset($args);
+            $args = new stdClass();
             $args->title = '$user_lang->default_group3';
             $args->is_default = 'N';
             $args->is_admin = 'N';
             $args->site_srl = $info->site_srl;
-            $oMemberAdminController->insertGroup($args);
+            $output = $oMemberAdminController->insertGroup($args);
+            if(!$output->toBool()) return $output;
 
             // 기본 애드온 On
-            $oAddonController->doInsert('autolink', $info->site_srl);
-            $oAddonController->doInsert('counter', $info->site_srl);
-            $oAddonController->doInsert('member_communication', $info->site_srl);
-            $oAddonController->doInsert('member_extra_info', $info->site_srl);
-            $oAddonController->doInsert('referer', $info->site_srl);
-            $oAddonController->doInsert('resize_image', $info->site_srl);
-            $oAddonController->doActivate('autolink', $info->site_srl);
-            $oAddonController->doActivate('counter', $info->site_srl);
-            $oAddonController->doActivate('member_communication', $info->site_srl);
-            $oAddonController->doActivate('member_extra_info', $info->site_srl);
-            $oAddonController->doActivate('referer', $info->site_srl);
-            $oAddonController->doActivate('resize_image', $info->site_srl);
+            foreach(array('autolink', 'counter', 'member_communication', 'member_extra_info', 'referer', 'resize_image') as $addon)
+            {
+                if(!is_dir(_XE_PATH_.'addons/'.$addon)) continue;
+                $oAddonController->doInsert($addon, $info->site_srl);
+                $oAddonController->doActivate($addon, $info->site_srl);
+            }
             $oAddonController->makeCacheFile($info->site_srl);
 
             // 기본 에디터 컴포넌트 On
-            $oEditorController->insertComponent('colorpicker_text',true, $info->site_srl);
-            $oEditorController->insertComponent('colorpicker_bg',true, $info->site_srl);
-            $oEditorController->insertComponent('emoticon',true, $info->site_srl);
-            $oEditorController->insertComponent('url_link',true, $info->site_srl);
-            $oEditorController->insertComponent('image_link',true, $info->site_srl);
-            $oEditorController->insertComponent('multimedia_link',true, $info->site_srl);
-            $oEditorController->insertComponent('quotation',true, $info->site_srl);
-            $oEditorController->insertComponent('table_maker',true, $info->site_srl);
-            $oEditorController->insertComponent('poll_maker',true, $info->site_srl);
-            $oEditorController->insertComponent('image_gallery',true, $info->site_srl);
+            foreach(array('colorpicker_text', 'colorpicker_bg', 'emoticon', 'url_link', 'image_link', 'multimedia_link', 'quotation', 'table_maker', 'poll_maker', 'image_gallery') as $component)
+            {
+                if(is_dir(_XE_PATH_.'modules/editor/components/'.$component))
+                    $oEditorController->insertComponent($component, true, $info->site_srl);
+            }
 
             // 메뉴 XML 파일 생성
             $oMenuAdminController->makeXmlFile($info->menu_srl, $info->site_srl);
 
 			//설정 저장
 			$oModuleController = &getController('module');
-			unset($args);
+			$args = new stdClass();
 			$args->default_layout = $homepage_config->default_layout;
 			$args->default_mlayout = $homepage_config->default_mlayout;
 			$args->enable_change_layout = $homepage_config->enable_change_layout;
@@ -403,10 +419,14 @@
 			$oModuleController->insertModulePartConfig('homepage', $site_srl, $args);
 
             $this->add('site_srl', $info->site_srl);
-            $this->add('url', getSiteUrl($info->domain, ''));
+            $this->add('url', VirtualSite::publicUrl(VirtualSite::lookup($info->site_srl)));
+            $output = new BaseObject();
+            $output->add('site_srl', $info->site_srl);
+            return $output;
         }
 
         function makeBoard($site_srl, $mid, $browser_title, $layout_srl,$mlayout_srl=0) {
+            $args = new stdClass();
             $args->site_srl = $site_srl;
             $args->module_srl = getNextSequence();
             $args->module = 'board';
@@ -421,16 +441,17 @@
             $output = $oModuleController->insertModule($args);
 
 			$idx=0;
-			while(!$output->toBool()) {
+			while(!$output->toBool() && $output->message === 'msg_module_name_exists' && $idx < 100) {
 				$idx++;
 				$args->mid = $mid.'_'.$idx;
 				$output = $oModuleController->insertModule($args);
 			}
 
-            return $args->mid;
+            return $output->toBool() ? $args->mid : $output;
         }
 
         function makePage($site_srl, $module_srl, $mid, $browser_title, $layout_srl, $content,$mlayout_srl=0) {
+            $args = new stdClass();
             $args->site_srl = $site_srl;
             $args->module_srl= $module_srl;
             $args->module = 'page';
@@ -446,16 +467,17 @@
             $output = $oModuleController->insertModule($args);
 
 			$idx=0;
-			while(!$output->toBool()) {
+			while(!$output->toBool() && $output->message === 'msg_module_name_exists' && $idx < 100) {
 				$idx++;
 				$args->mid = $mid.'_'.$idx;
 				$output = $oModuleController->insertModule($args);
 			}
 
-            return $args->mid;
+            return $output->toBool() ? $args->mid : $output;
         }
 
         function makeMenu($site_srl, $title, $menu_title) {
+            $args = new stdClass();
             $args->site_srl = $site_srl;
             $args->title = $title.' - '.$menu_title;
             $args->menu_srl = getNextSequence();
@@ -468,6 +490,7 @@
         }
 
         function makeLayout($site_srl, $title, $layout,$layout_type = 'P') {
+            $args = new stdClass();
 			if(!$layout) return false;
             $args->site_srl = $site_srl;
             $args->layout_srl = getNextSequence();
@@ -481,7 +504,8 @@
             return $args->layout_srl;
         }
 
-        function insertMenuItem($menu_srl, $parent_srl = 0, $mid, $name) {
+        function insertMenuItem($menu_srl, $parent_srl, $mid, $name) {
+            $args = new stdClass();
             // 변수를 다시 정리 (form문의 column과 DB column이 달라서)
             $args->menu_srl = $menu_srl;
             $args->menu_item_srl = getNextSequence();
@@ -496,7 +520,7 @@
             $args->group_srls = null;
             $args->listorder = $args->menu_item_srl*-1;
             $output = executeQuery('menu.insertMenuItem', $args);
-            return $args->menu_item_srl;
+            return $output->toBool() ? $args->menu_item_srl : $output;
         }
 
         function getHomeContent() {
@@ -508,35 +532,42 @@
         }
 
         function procHomepageAdminUpdateHomepage() {
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1,'msg_not_permitted');
             $oHomepageModel = &getModel('homepage');
             $oModuleController = &getController('module');
 
             // 카페이름, 접속방법, 카페관리자 지정
             $args = Context::gets('site_srl','title','homepage_admin','layout_srl');
-            if(!$args->site_srl) return new Object(-1,'msg_invalid_request');
+            if(!$args->site_srl) return new BaseObject(-1,'msg_invalid_request');
 
             if(Context::get('access_type')=='domain') $args->domain = Context::get('domain');
             else $args->domain = Context::get('vid');
-            if(!$args->domain) return new Object(-1,'msg_invalid_request');
+            if(!$args->domain) return new BaseObject(-1,'msg_invalid_request');
 
             $homepage_info = $oHomepageModel->getHomepageInfo($args->site_srl);
-			if(!$homepage_info->site_srl) return new Object(-1,'msg_invalid_request');
+			if(!$homepage_info || !$homepage_info->site_srl) return new BaseObject(-1,'msg_invalid_request');
+            unset($args->layout_srl);
+            $db = DB::getInstance();
+            $db->begin();
 
             // 관리자 지정
             $admin_list = explode(',',$args->homepage_admin);
             $output = $oModuleController->insertSiteAdmin($args->site_srl, $admin_list);
-            if(!$output->toBool()) return $output;
+            if(!$output->toBool()) { $db->rollback(); return $output; }
 
             // 카페이름 변경
             $output = executeQuery('homepage.updateHomepage', $args);
-			if(!$output->toBool()) return false;
+			if(!$output->toBool()) { $db->rollback(); return $output; }
 
             // 도메인 변경
             $output = $oModuleController->updateSite($args);
-            if(!$output->toBool()) return false;
+            if(!$output->toBool()) { $db->rollback(); return $output; }
 
             // 기본 레이아웃, 레이아웃 변경, 허용 서비스 변경
-            $this->procHomepageAdminInsertConfig();
+            $r = $this->procHomepageAdminInsertConfig();
+            if($r && !$r->toBool()) { $db->rollback(); return $r; }
+            $db->commit();
+            VirtualSite::clearCache();
 
 			// 도메인 변경된 경우 캐시파일 재생성
 			if($homepage_info->domain != $args->domain && $homepage_info->first_menu_srl) {
@@ -548,167 +579,70 @@
         }
 
         function procHomepageAdminDeleteHomepage() {
-            $site_srl = Context::get('site_srl');
-            if(!$site_srl) return new Object(-1,'msg_invalid_request');
-
-            $oHomepageModel = &getModel('homepage');
-            $homepage_info = $oHomepageModel->getHomepageInfo($site_srl);
-            if(!$homepage_info->site_srl) return new Object(-1,'msg_invalid_request');
-
-            $args->site_srl = $site_srl;
-
-            // 홈페이지 정보 삭제
-            executeQuery('homepage.deleteHomepage', $args);
-
-            // 사이트 정보 삭제
-            executeQuery('module.deleteSite', $args);
-
-            // 사이트 관리자 삭제
-            executeQuery('module.deleteSiteAdmin', $args);
-
-            // 회원 그룹 매핑 데이터 삭제
-            executeQuery('member.deleteMemberGroup', $args);
-
-            // 회원 그룹 삭제
-            executeQuery('member.deleteSiteGroup', $args);
-
-            // 메뉴 삭제
-            $oMenuAdminController = &getAdminController('menu');
-            $oMenuAdminController->deleteMenu($homepage_info->first_menu_srl);
-
-            // 카운터 정보 삭제
-            $oCounterController = &getController('counter');
-            $oCounterController->deleteSiteCounterLogs($site_srl);
-
-            // 애드온 삭제
-            $oAddonController = &getController('addon');
-            $oAddonController->removeAddonConfig($site_srl);
-
-            // 에디터 컴포넌트 삭제
-            $oEditorController = &getController('editor');
-            $oEditorController->removeEditorConfig($site_srl);
-
-            // 레이아웃 삭제
-            Context::set('layout_srl', $homepage_info->layout_srl);
-            $oLayoutAdminController = &getAdminController('layout');
-            $oLayoutAdminController->procLayoutAdminDelete();
-
-			//모바일 레이아웃 삭제
-			Context::set('layout_srl', $homepage_info->mlayout_srl);
-            $oLayoutAdminController = &getAdminController('layout');
-            $oLayoutAdminController->procLayoutAdminDelete();
-
-            // 게시판 & 페이지 삭제
-            $oModuleModel = &getModel('module');
-            $oModuleController =&getController('module');
-            $mid_list = $oModuleModel->getMidList($args);
-            foreach($mid_list as $key => $val) {
-                $module_srl = $val->module_srl;
-                $oModuleController->deleteModule($module_srl,$site_srl);
-            }
-
-            // 사용자 정의 언어 제거
-            $lang_args->site_srl = $site_srl;
-            $output = executeQuery('module.deleteLangs', $lang_args);
-            $lang_supported = Context::get('lang_supported');
-            foreach($lang_supported as $key => $val) {
-                $lang_cache_file = _XE_PATH_.'files/cache/lang_defined/'.$site_srl.'.'.$key.'.php';
-                FileHandler::removeFile($lang_cache_file);
-            }
-
-
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1,'msg_invalid_request');
+            require_once _XE_PATH_.'modules/module/VirtualSiteManager.php';
+            $site = VirtualSiteManager::detail(Context::get('site_srl'));
+            if(!$site || $site->owner !== 'homepage') return new BaseObject(-1,'msg_invalid_request');
+            $r = VirtualSiteManager::remove($site->site_srl,'homepage',Context::get('revision'));
+            if(!$r->toBool()) return $r;
+            FileHandler::removeFile(_XE_PATH_.'files/attach/cafe_banner/'.(int)$site->site_srl.'.jpg');
             $this->setMessage('success_deleted');
+            return $r;
         }
 
         /**
          * @brief 다른 가상 사이트에서 모듈을 이동
          **/
         function procHomepageAdminImportModule() {
-            $oModuleModel = &getModel('module');
-            $oModuleController = &getController('module');
-            $oHomepageModel = &getModel('homepage');
-            $oMenuAdminController = &getAdminController('menu');
-
-            $module_srl = Context::get('import_module_srl');
-            $site_srl = Context::get('site_srl');
-            if(!$module_srl || !$site_srl) return new Object(-1,'msg_invalid_request');
-
-            $site_module_info = $oModuleModel->getSiteInfo($site_srl);
-            if(!$site_module_info->site_srl) return new Object(-1,'msg_invalid_request');
-
-            $homepage_info = $oHomepageModel->getHomepageInfo($site_srl);
-
-            $module_info = $oModuleModel->getModuleInfoByModuleSrl($module_srl);
-            if(!$module_info->module_srl) return new Object(-1,'msg_invalid_request');
-
-            if($module_info->site_srl == $site_srl) return new Object(-1,'msg_same_site');
-
-            // 대상 모듈의 site_srl을 변경
-            $output = $oModuleController->updateModuleSite($module_srl, $site_srl, $homepage_info->layout_srl);
-            if(!$output->toBool()) return $output;
-
-
-            // 대상 모듈을 최하단 메뉴로 추가
-            $args->menu_srl = $homepage_info->first_menu_srl;
-            $args->menu_item_srl = getNextSequence();
-            $args->parent_srl = 0;
-            $args->name = $module_info->browser_title;
-            $args->url = $module_info->mid;;
-            $args->open_window = 'N';
-            $args->expand = 'N';
-            $args->normal_btn = '';
-            $args->hover_btn = '';
-            $args->active_btn = '';
-            $args->group_srls = '';
-            $args->listorder = -1*$args->menu_item_srl;
-            $output = executeQuery('menu.insertMenuItem', $args);
-            if(!$output->toBool()) return $output;
-
-            // 캐시파일 재생성
-            $xml_file = $oMenuAdminController->makeXmlFile($args->menu_srl);
+            return $this->transferModule(true);
         }
 
-        /**
-         * @brief 가상 사이트의 모듈을 기본 사이트로 이동
-         **/
         function procHomepageAdminExportModule() {
-            $oModuleModel = &getModel('module');
-            $oModuleController = &getController('module');
-            $oHomepageModel = &getModel('homepage');
-            $oMenuAdminController = &getAdminController('menu');
-
-            $module_srl = Context::get('export_module_srl');
-            if(!$module_srl) return new Object(-1,'msg_invalid_request');
-
-            $module_info = $oModuleModel->getModuleInfoByModuleSrl($module_srl);
-            if(!$module_info->module_srl || !$module_info->site_srl) return new Object(-1,'msg_invalid_request');
-
-            $site_srl = $module_info->site_srl;
-            $site_module_info = $oModuleModel->getSiteInfo($site_srl);
-            if(!$site_module_info->site_srl) return new Object(-1,'msg_invalid_request');
-			if($site_module_info->module_srl == $module_srl) return new Object(-1, 'msg_not_export_index_module');
-
-            $homepage_info = $oHomepageModel->getHomepageInfo($site_srl);
-
-			// 내보낸 모듈관 연결된 메뉴 삭제
-			$args->target_menu_srl = $homepage_info->first_menu_srl;
-			$args->target_mid = $module_info->mid;
-			$output = executeQueryArray('homepage.getMenuItemByMenuSrlAndMid', $args);
-
-			$oMenuAdminController = &getAdminController('menu');
-			Context::set('menu_srl', $args->target_menu_srl);
-
-			if ($output->data){
-				foreach($output->data as $key => $val){
-					Context::set('menu_item_srl', $val->menu_item_srl);
-					$oMenuAdminController->procMenuAdminDeleteItem();
-				}
-			}
-
-            // 대상 모듈의 site_srl을 변경
-            $output = $oModuleController->updateModuleSite($module_srl, 0, '');
-            if(!$output->toBool()) return $output;
+            return $this->transferModule(false);
         }
+
+        private function transferModule($import) {
+            $guard = VirtualSite::lockNames();
+            if(!$guard->toBool()) return $guard;
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1, 'msg_not_permitted');
+            $id = Context::get($import ? 'import_module_srl' : 'export_module_srl');
+            $site = Context::get('site_srl');
+            if(!VirtualSite::validNumber($site) || !$site || !VirtualSite::validNumber($id) || !$id)
+                return new BaseObject(-1, 'msg_invalid_request');
+            $db = DB::getInstance();
+            $db->begin();
+            $r = executeQuery('module.lockSiteNames');
+            if(!$r->toBool()) { $db->rollback(); return $r; }
+            $cafe = getModel('homepage')->getHomepageInfo($site);
+            $module = getModel('module')->getModuleInfoByModuleSrl($id);
+            $menu = $cafe ? getAdminModel('menu')->getMenu($cafe->first_menu_srl) : null;
+            if(!$cafe || !$menu || $menu->site_srl != $site || !$module || $module->site_srl != ($import ? 0 : $site)
+                || !in_array($module->module,array('board','page'),true)) {
+                $db->rollback();
+                return new BaseObject(-1,'msg_invalid_request');
+            }
+            $r = getController('module')->updateModuleSite($id, $import ? $site : 0, $import ? $cafe->layout_srl : 0);
+            if($r->toBool() && $import) {
+                $item = $this->insertMenuItem($menu->menu_srl,0,$module->mid,$module->browser_title);
+                if($item instanceof BaseObject) $r = $item;
+            } elseif($r->toBool()) {
+                $r = executeQueryArray('homepage.getMenuItemByMenuSrlAndMid',(object)array('target_menu_srl'=>$menu->menu_srl,'target_mid'=>$module->mid));
+                if($r->toBool()) foreach((array)$r->data as $item) {
+                    $args = (object)array('menu_item_srl'=>$item->menu_item_srl);
+                    $children = executeQuery('menu.getChildMenuCount',$args);
+                    if(!$children->toBool() || $children->data->count) { $r = new BaseObject(-1,'msg_cannot_delete_for_child'); break; }
+                    $r = executeQuery('menu.deleteMenuItem',$args);
+                    if(!$r->toBool()) break;
+                }
+            }
+            if(!$r->toBool()) { $db->rollback(); VirtualSite::clearCache(); return $r; }
+            $db->commit();
+            getAdminController('menu')->makeXmlFile($menu->menu_srl);
+            $this->setRedirectUrl(getNotEncodedUrl('','module','admin','act','dispHomepageAdminSetup','site_srl',$site));
+            $this->setMessage('success_updated');
+            return $r;
+        }
+
     }
 
 ?>

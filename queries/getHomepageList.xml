@@ -13,6 +13,7 @@
     </columns>
     <conditions>
         <condition operation="equal" column="sites.site_srl" default="homepages.site_srl" filter="number" notnull="notnull" />
+        <condition operation="equal" column="modules.site_srl" default="sites.site_srl" pipe="and" />
         <condition operation="equal" column="modules.module_srl" default="sites.index_module_srl" pipe="and" />
 		<group pipe="and">
 			<condition operation="like" column="homepages.title" var="s_title" />

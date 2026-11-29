@@ -12,7 +12,8 @@
 
         <permission action="dispHomepageCreate" target="member" />
         
-		<permission action="getHomepageMenuTplInfo" target="manager" />
+		<permission action="getHomepageMenuItem" target="manager" />
+        <permission action="getHomepageMenuTplInfo" target="manager" />
 
         <permission action="procHomepageCafeCreation" target="member" />
         <permission action="procHomepageChangeLayout" target="manager" />
@@ -20,6 +21,7 @@
         <permission action="procHomepageDeleteMenuItem" target="manager" />
         <permission action="procHomepageMenuItemMove" target="manager" />
         <permission action="procHomepageDeleteButton" target="manager" />
+        <permission action="procHomepageInsertBoardGrant" target="manager" />
         <permission action="procHomepageDeleteGroup" target="manager" />
         <permission action="procHomepageInsertGroup" target="manager" />
         <permission action="procHomepageUpdateMemberGroup" target="manager" />

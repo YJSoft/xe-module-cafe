@@ -15,6 +15,7 @@
          * @brief 초기화 
          **/
         function init() {
+            VirtualSite::enableManagementForms();
 			$template_path = sprintf("%sskins/%s/",$this->module_path, $this->module_info->skin);
 			if(!is_dir($template_path)||!$this->module_info->skin) {
 				$this->module_info->skin = 'xe_cafe_v2';
@@ -27,6 +28,7 @@
          * @brief 카페 메인 출력
          **/
         function dispHomepageIndex() {
+            $myargs = new stdClass();
             $oHomepageAdminModel = &getAdminModel('homepage');
             $oHomepageModel = &getModel('homepage');
             $oModuleModel = &getModel('module');
@@ -38,7 +40,7 @@
 			$args = new stdClass();
             $args->page = Context::get('page');
             $output = $oHomepageAdminModel->getHomepageList($args);
-            if($output->data && count($output->data)) {
+            if($output->data && !empty($output->data)) {
                 foreach($output->data as $key => $val) {
                     $banner_src = 'files/attach/cafe_banner/'.$val->site_srl.'.jpg';
                     if(file_exists(_XE_PATH_.$banner_src)) $output->data[$key]->cafe_banner = $banner_src.'?rnd='.filemtime(_XE_PATH_.$banner_src);
@@ -105,7 +107,7 @@
          **/
         function dispHomepageCreate() {
             $oHomepageModel = &getModel('homepage');
-            if(!$oHomepageModel->isCreationGranted()) return new Object(-1,'msg_not_permitted');
+            if(!$oHomepageModel->isCreationGranted()) return new BaseObject(-1,'msg_not_permitted');
             $this->setTemplateFile('create');
         }
 
@@ -121,6 +123,7 @@
 		 * @return void
 		 */
 		function dispHomepageIS() {
+		    $args = new stdClass();
 			$oFile = &getClass('file');
 			$oModuleModel = &getModel('module');
 			$oHomepageModel = &getModel('homepage');

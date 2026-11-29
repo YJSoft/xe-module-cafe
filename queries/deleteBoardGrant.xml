@@ -1,0 +1,7 @@
+<query id="deleteBoardGrant" action="delete">
+    <tables><table name="module_grants" /></tables>
+    <conditions>
+        <condition operation="equal" column="module_srl" var="module_srl" notnull="notnull" />
+        <condition operation="equal" column="name" var="name" notnull="notnull" pipe="and" />
+    </conditions>
+</query>

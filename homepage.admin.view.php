@@ -12,11 +12,12 @@
         var $homepage_info = null;
 
         function init() {
+            VirtualSite::enableManagementForms();
             if(strpos($this->act,'HomepageAdminSite')!==false) {
 				$oModuleModel = &getModel('module');
                 // 현재 접속 권한 체크하여 사이트 관리자가 아니면 접근 금지
                 $logged_info = Context::get('logged_info');
-                if(!Context::get('is_logged') || !$oModuleModel->isSiteAdmin($logged_info)) return $this->stop('msg_not_permitted');
+                if(!Context::get('is_logged') || !$oModuleModel->isSiteAdmin($logged_info, Context::get('site_module_info')->site_srl)) return $this->stop('msg_not_permitted');
 
                 // site_module_info값으로 홈페이지의 정보를 구함
                 $this->site_module_info = Context::get('site_module_info');
@@ -26,13 +27,14 @@
                 // 홈페이지 정보를 추출하여 세팅
                 $oHomepageModel = &getModel('homepage');
                 $this->homepage_info = $oHomepageModel->getHomepageInfo($this->site_srl);
+                if(!$this->homepage_info) return $this->stop('msg_invalid_request');
                 Context::set('homepage_info', $this->homepage_info);
 
                 // 모듈 번호가 있으면 해동 모듈의 정보를 구해와서 세팅
                 $module_srl = Context::get('module_srl');
                 if($module_srl) {
                     $module_info = $oModuleModel->getModuleInfoByModuleSrl($module_srl);
-                    if(!$module_info || $module_info->site_srl != $this->site_srl) return new Object(-1,'msg_invalid_request');
+                    if(!$module_info || $module_info->site_srl != $this->site_srl) return $this->stop('msg_invalid_request');
                     $this->module_info = $module_info;
                     Context::set('module_info', $module_info);
                 }
@@ -42,6 +44,7 @@
         }
 
         function dispHomepageAdminContent() {
+            $args = new stdClass();
             $oHomepageAdminModel = &getAdminModel('homepage');
 
             // 생성된 카페 목록을 구함
@@ -158,6 +161,15 @@
             $admin_list = $oModuleModel->getSiteAdmin($site_srl);
             Context::set('admin_list', $admin_list);
 
+            $site = (int)Context::get('site_srl');
+            foreach(array('import'=>0, 'export'=>$site) as $mode=>$scope) {
+                $available = array();
+                $source = VirtualSite::lookup($scope);
+                foreach((array)$oModuleModel->getMidList((object)array('site_srl'=>$scope)) as $m) {
+                    if($source && $m->module_srl != $source->index_module_srl && in_array($m->module,array('board','page'),true)) $available[] = $m;
+                }
+                Context::set($mode.'_modules',$available);
+            }
             $this->setTemplateFile('setup');
         }
 
@@ -171,6 +183,9 @@
             $admin_list = $oModuleModel->getSiteAdmin($site_srl);
             Context::set('admin_list', $admin_list);
 
+            require_once _XE_PATH_.'modules/module/VirtualSiteManager.php';
+            Context::loadLang('modules/admin/lang');
+                Context::set('delete_site',VirtualSiteManager::detail($site_srl));
             $this->setTemplateFile('delete');
         }
 
@@ -198,6 +213,7 @@
          * @brief 홈페이지 기본 관리
          **/
         function dispHomepageAdminSiteManage() {
+            $args = new stdClass();
             $oModuleModel = &getModel('module');
             $oMenuAdminModel = &getAdminModel('menu');
             $oLayoutModel = &getModel('layout');
@@ -252,6 +268,7 @@
          * @brief 홈페이지 모듈의 회원 관리
          **/
         function dispHomepageAdminSiteMemberManage() {
+            $args = new stdClass();
             $oMemberModel = &getModel('member');
 			$oModuleModel = &getModel('module');
 
@@ -324,7 +341,7 @@
             $output = executeQuery($query_id, $args);
 
             $members = array();
-            if(count($output->data)) {
+            if(!empty($output->data)) {
                 foreach($output->data as $key=>$val) {
                     $members[] = $val->member_srl;
                 }
@@ -420,6 +437,7 @@
          * @brief 홈페이지 모듈 목록
          **/
         function dispHomepageAdminSiteMidSetup() {
+            $args = new stdClass();
             // 현재 site_srl 에 등록된 것들을 가져오기 
             $args->site_srl = $this->site_srl;
             $oModuleModel = &getModel('module');
@@ -430,7 +448,7 @@
                 $service_modules[$val->module] = $val;
             }
 
-            if(count($mid_list)) {
+            if(!empty($mid_list)) {
                 foreach($mid_list as $key => $val) {
                     $mid_list[$key]->setup_index_act = $service_modules[$val->module]->setup_index_act;
                 }

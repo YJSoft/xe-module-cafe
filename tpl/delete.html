@@ -2,7 +2,9 @@
 <load target="./filter/delete_homepage.xml" />
 <include target="./header.html" />
 <form action="./" method="post" onsubmit="return procFilter(this, delete_homepage)" id="fo_homepage" class="section">
-	<input type="hidden" name="site_srl" value="{$homepage_info->site_srl}" />
+	<input type="hidden" name="revision" value="{$delete_site->revision}" cond="$delete_site" />
+    <p cond="$delete_site">{$lang->vs_modules} {$delete_site ? count($delete_site->modules) : 0} · {$lang->vs_documents} {$delete_site->documents} · {$lang->vs_files} {$delete_site->files}</p>
+    <input type="hidden" name="site_srl" value="{$homepage_info->site_srl}" />
     <h1>{$lang->cmd_cafe_delete}</h1>
     <p>{$lang->about_cafe_delete}</p>
 	<dl class="x_dl-horizontal">

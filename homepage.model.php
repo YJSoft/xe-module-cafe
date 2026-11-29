@@ -24,6 +24,7 @@
             if(!isset($configs[$site_srl])) {
                 $config = $oModuleModel->getModuleConfig('homepage');
                 if(!$config) {
+                    $config = new stdClass();
                     $config->default_layout = 'xe_cafe_site';
                     $config->enable_change_layout = 'N';
                     $config->allow_service = array('board'=>10,'page'=>2);
@@ -33,7 +34,7 @@
                     $config->access_type = 'vid';
                     $config->default_domain = '';
                 } else {
-                    $config->creation_group = explode(',',$config->creation_group);
+                    $config->creation_group = is_array($config->creation_group) ? $config->creation_group : explode(',',(string)$config->creation_group);
                     if(!isset($config->cafe_main_mid)) $config->cafe_main_mid = 'cafe';
                     if(!isset($config->skin)) $config->skin = 'xe_cafe_v2';
                     if(!isset($config->access_type)) $config->access_type = 'vid';
@@ -56,6 +57,7 @@
 
         function isCreationGranted($member_info = null) {
             if(!$member_info) $member_info = Context::get('logged_info');
+            if(empty($member_info->member_srl)) return false;
             if($member_info->is_admin == 'Y') return true;
 
             $config = $this->getConfig(0);
@@ -80,6 +82,7 @@
         }
 
         function getHomepageInfo($site_srl) {
+            $args = new stdClass();
             static $infos = array();
             if(!isset($infos[$site_srl])) {
                 $args->site_srl = $site_srl;
@@ -96,17 +99,28 @@
             return $infos[$site_srl];
         }
 
+        private function menuInThisCafe($id) {
+            if(!VirtualSite::validNumber($id) || !$id || !$this->site_srl) return false;
+            $user = Context::get('logged_info');
+            if(empty($user->member_srl) || !getModel('module')->isSiteAdmin($user,$this->site_srl)) return false;
+            $menu = getAdminModel('menu');
+            $item = $menu->getMenuItemInfo($id);
+            $root = $item ? $menu->getMenu($item->menu_srl) : null;
+            return $root && $root->site_srl == $this->site_srl ? $item : false;
+        }
+
         function getHomepageMenuItem() {
             $node_srl = Context::get('node_srl');
-            if(!$node_srl) return new Object(-1,'msg_invalid_request');
+            if(!$node_srl) return new BaseObject(-1,'msg_invalid_request');
 
             $oMenuAdminModel = &getAdminModel('menu');
-            $menu_info = $oMenuAdminModel->getMenuItemInfo($node_srl);
+            $menu_info = $this->menuInThisCafe($node_srl);
+            if(!$menu_info) return new BaseObject(-1,'msg_invalid_request');
 
             if(!preg_match('/^http/i',$menu_info->url)) {
                 $oModuleModel = &getModel('module');
                 $module_info = $oModuleModel->getModuleInfoByMid($menu_info->url, $this->site_srl);
-                if($module_info->mid == $menu_info->url) {
+                if($module_info && $module_info->mid == $menu_info->url) {
                     $menu_info->module_type = $module_info->module;
                     $menu_info->module_id = $module_info->mid;
                     $menu_info->browser_title = $module_info->browser_title;
@@ -120,9 +134,14 @@
         }
 
 		function getHomepageMenuTplInfo(){
+		    $item_info = new stdClass();
             // 해당 메뉴의 정보를 가져오기 위한 변수 설정
             $menu_item_srl = Context::get('menu_item_srl');
             $parent_srl = Context::get('parent_srl');
+            $user = Context::get('logged_info');
+            if(!$this->site_srl || empty($user->member_srl) || !getModel('module')->isSiteAdmin($user,$this->site_srl)
+                || ($parent_srl && !$this->menuInThisCafe($parent_srl)) || ($menu_item_srl && !$this->menuInThisCafe($menu_item_srl)))
+                return new BaseObject(-1,'msg_invalid_request');
 			$mode = Context::get('mode');
 
             // 홈페이지 정보
@@ -148,7 +167,7 @@
             if(!preg_match('/^http/i',$item_info->url)) {
                 $oModuleModel = &getModel('module');
                 $module_info = $oModuleModel->getModuleInfoByMid($item_info->url, $this->site_srl);
-                if($module_info->mid == $item_info->url) {
+                if($module_info && $module_info->mid == $item_info->url) {
                     $item_info->module_type = $module_info->module;
                     $item_info->module_id = $module_info->mid;
                     $item_info->browser_title = $module_info->browser_title;
@@ -160,7 +179,7 @@
             }
             Context::set('item_info', $item_info);
             $homepage_config = $this->getConfig($this->site_srl);
-            if(count($homepage_config->allow_service)) {
+            if(!empty($homepage_config->allow_service)) {
                 foreach($homepage_config->allow_service as $k => $v) {
                     if($v<1) continue;
                     $c = $oModuleModel->getModuleCount($this->site_srl, $k);

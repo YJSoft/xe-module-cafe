@@ -17,7 +17,7 @@
 			$oModuleController->insertTrigger('moduleHandler.proc', 'homepage', 'controller', 'triggerApplyLayout', 'after');
 			$oModuleController->insertTrigger('moduleHandler.init', 'homepage', 'controller', 'triggerApplyMLayout', 'after');
 
-            return new Object();
+            return new BaseObject();
         }
 
 
@@ -71,7 +71,7 @@
                 $oModuleController->insertTrigger('moduleHandler.init', 'homepage', 'controller', 'triggerApplyMLayout', 'after');
 			
 
-            return new Object(0, 'success_updated');
+            return new BaseObject(0, 'success_updated');
         }
 
         /**

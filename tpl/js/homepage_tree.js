@@ -217,7 +217,7 @@ function doDeleteButton(target) {
 
 	var response_tags = new Array('error','message', 'target');
 
-	exec_xml('menu','procMenuAdminDeleteButton', params, completeDeleteButton, response_tags);
+	exec_xml('homepage','procHomepageDeleteButton', params, completeDeleteButton, response_tags);
 }
 
 /* 메뉴 이미지 삭제 후처리 */

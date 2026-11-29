@@ -15,6 +15,7 @@
     <conditions>
         <condition operation="equal" column="homepages.site_srl" var="site_srl" filter="number" notnull="notnull" />
         <condition operation="equal" column="sites.site_srl" default="homepages.site_srl" filter="number" notnull="notnull" pipe="and" />
+        <condition operation="equal" column="modules.site_srl" default="sites.site_srl" pipe="and" />
         <condition operation="equal" column="modules.module_srl" default="sites.index_module_srl" pipe="and" />
     </conditions>
 </query>
