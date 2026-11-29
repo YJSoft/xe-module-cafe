@@ -176,7 +176,7 @@ class homepageController extends homepage
 
             $mode = Context::get('mode');
             if(!$this->ownsMenu($source_args->menu_srl, array($source_args->parent_srl, $source_args->menu_item_srl))
-                || !in_array($module_type, array('url','board','page'), true)) return new BaseObject(-1,'msg_invalid_request');
+                || ($module_type !== 'url' && !$this->isTransferableService($module_type))) return new BaseObject(-1,'msg_invalid_request');
 
             // homepage config 구함
             $homepage_config = $oHomepageModel->getConfig($this->site_srl);

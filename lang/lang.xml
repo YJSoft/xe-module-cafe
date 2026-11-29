@@ -297,6 +297,18 @@
 		<value xml:lang="tr"><![CDATA[café Oluştur]]></value>
 		<value xml:lang="vi"><![CDATA[Tạo Cafe]]></value>
 	</item>
+    <item name="cafe_import_source">
+        <value xml:lang="ko">가져올 사이트 주소 또는 VID</value>
+        <value xml:lang="en">Source site address or VID</value>
+    </item>
+    <item name="cafe_import_source_help">
+        <value xml:lang="ko">비워 두면 기본 사이트에서 가져올 수 있는 모듈을 표시합니다.</value>
+        <value xml:lang="en">Leave this empty to list modules on the default site.</value>
+    </item>
+    <item name="cafe_no_import_modules">
+        <value xml:lang="ko">이 주소에서 가져올 수 있는 모듈이 없습니다.</value>
+        <value xml:lang="en">No modules are available to import from this address.</value>
+    </item>
 	<item name="cmd_import">
 		<value xml:lang="ko"><![CDATA[가져오기]]></value>
 		<value xml:lang="en"><![CDATA[Import]]></value>

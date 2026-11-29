@@ -7,6 +7,16 @@
 
     class homepage extends ModuleObject {
 
+        protected function isTransferableService($name) {
+            if(!is_string($name) || !preg_match('/^[a-z][a-z0-9_]*$/iD',$name) || $name === 'homepage' || $name === 'upgletyle') return false;
+            static $services = array();
+            if(!isset($services[$name])) {
+                $info = getModel('module')->getModuleInfoXml($name);
+                $services[$name] = $info && $info->category === 'service';
+            }
+            return $services[$name];
+        }
+
         /**
          * @brief 설치시 추가 작업이 필요할시 구현
          **/

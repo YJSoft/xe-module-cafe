@@ -1,0 +1,10 @@
+<query id="getModuleMenuItemsInSite" action="select">
+    <tables><table name="menu_item" alias="i" /><table name="menu" alias="m" /></tables>
+    <columns><column name="i.*" /></columns>
+    <conditions>
+        <condition operation="equal" column="i.menu_srl" default="m.menu_srl" />
+        <condition operation="equal" column="m.site_srl" var="site_srl" filter="number" notnull="notnull" pipe="and" />
+        <condition operation="equal" column="i.url" var="mid" notnull="notnull" pipe="and" />
+        <condition operation="equal" column="i.is_shortcut" default="N" pipe="and" />
+    </conditions>
+</query>

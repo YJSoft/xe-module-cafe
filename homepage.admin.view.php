@@ -162,11 +162,20 @@
             Context::set('admin_list', $admin_list);
 
             $site = (int)Context::get('site_srl');
-            foreach(array('import'=>0, 'export'=>$site) as $mode=>$scope) {
+            $address = Context::get('import_source');
+            if(is_string($address) && trim($address) !== '') {
+                $match = VirtualSite::resolve($address);
+                $source = $match ? VirtualSite::lookup($match->site_srl) : null;
+            } else {
+                $source = VirtualSite::lookup(0);
+            }
+            Context::set('import_source_site', $source);
+            foreach(array('import'=>$source, 'export'=>VirtualSite::lookup($site)) as $mode=>$scope) {
                 $available = array();
-                $source = VirtualSite::lookup($scope);
-                foreach((array)$oModuleModel->getMidList((object)array('site_srl'=>$scope)) as $m) {
-                    if($source && $m->module_srl != $source->index_module_srl && in_array($m->module,array('board','page'),true)) $available[] = $m;
+                if($scope && ($mode !== 'import' || $scope->site_srl != $site)) {
+                    foreach((array)$oModuleModel->getMidList((object)array('site_srl'=>$scope->site_srl)) as $m) {
+                        if($m->module_srl != $scope->index_module_srl && $this->isTransferableService($m->module)) $available[] = $m;
+                    }
                 }
                 Context::set($mode.'_modules',$available);
             }

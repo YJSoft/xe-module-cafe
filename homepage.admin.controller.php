@@ -7,6 +7,8 @@
 
      class homepageAdminController extends homepage {
 
+        private $created_site = 0;
+
         function init() {
         }
 
@@ -211,8 +213,19 @@
             if(!$guard->toBool()) return $guard;
             $db = DB::getInstance();
             $db->begin();
+            $this->created_site = 0;
             $r = $this->createHomepage($title,$domain);
-            if(!$r->toBool()) { $db->rollback(); VirtualSite::clearCache(); return $r; }
+            if(!$r->toBool()) {
+                $db->rollback();
+                VirtualSite::clearCache();
+                if($this->created_site) {
+                    require_once _XE_PATH_.'modules/module/VirtualSiteManager.php';
+                    $partial = VirtualSiteManager::detail($this->created_site);
+                    if($partial && in_array($partial->owner,array('ordinary','homepage'),true))
+                        VirtualSiteManager::remove($partial->site_srl,$partial->owner,$partial->revision);
+                }
+                return $r;
+            }
             $db->commit();
             VirtualSite::clearCache();
             return $r;
@@ -269,6 +282,7 @@
             $output = $oModuleController->insertSite($domain, 0);
             if(!$output->toBool()) return $output;
             $info->site_srl = $output->get('site_srl');
+            $this->created_site = $info->site_srl;
 
             // 언어 코드 등록 (홈, 공지사항, 등업신청, 자유게시판, 전체 글 보기, 한줄이야기, 카페앨범, 메뉴등)
             foreach($defined_lang as $lang_code => $v) {
@@ -602,9 +616,9 @@
         }
 
         private function transferModule($import) {
+            if(!VirtualSite::administrator(true)) return new BaseObject(-1, 'msg_not_permitted');
             $guard = VirtualSite::lockNames();
             if(!$guard->toBool()) return $guard;
-            if(!VirtualSite::administrator(true)) return new BaseObject(-1, 'msg_not_permitted');
             $id = Context::get($import ? 'import_module_srl' : 'export_module_srl');
             $site = Context::get('site_srl');
             if(!VirtualSite::validNumber($site) || !$site || !VirtualSite::validNumber($id) || !$id)
@@ -616,28 +630,46 @@
             $cafe = getModel('homepage')->getHomepageInfo($site);
             $module = getModel('module')->getModuleInfoByModuleSrl($id);
             $menu = $cafe ? getAdminModel('menu')->getMenu($cafe->first_menu_srl) : null;
-            if(!$cafe || !$menu || $menu->site_srl != $site || !$module || $module->site_srl != ($import ? 0 : $site)
-                || !in_array($module->module,array('board','page'),true)) {
+            $source = $module ? VirtualSite::lookup($module->site_srl) : null;
+            $expected = Context::get('source_site_srl');
+            if(!$cafe || !$menu || $menu->site_srl != $site || !$source || !$this->isTransferableService($module->module)
+                || $source->index_module_srl == $id || ($import ? $source->site_srl == $site : $source->site_srl != $site)
+                || ($import && $expected !== null && $expected !== '' && (!VirtualSite::validNumber($expected) || $expected != $source->site_srl))) {
                 $db->rollback();
                 return new BaseObject(-1,'msg_invalid_request');
             }
-            $r = getController('module')->updateModuleSite($id, $import ? $site : 0, $import ? $cafe->layout_srl : 0);
-            if($r->toBool() && $import) {
-                $item = $this->insertMenuItem($menu->menu_srl,0,$module->mid,$module->browser_title);
-                if($item instanceof BaseObject) $r = $item;
-            } elseif($r->toBool()) {
-                $r = executeQueryArray('homepage.getMenuItemByMenuSrlAndMid',(object)array('target_menu_srl'=>$menu->menu_srl,'target_mid'=>$module->mid));
-                if($r->toBool()) foreach((array)$r->data as $item) {
-                    $args = (object)array('menu_item_srl'=>$item->menu_item_srl);
-                    $children = executeQuery('menu.getChildMenuCount',$args);
-                    if(!$children->toBool() || $children->data->count) { $r = new BaseObject(-1,'msg_cannot_delete_for_child'); break; }
-                    $r = executeQuery('menu.deleteMenuItem',$args);
-                    if(!$r->toBool()) break;
+
+            $items = executeQueryArray('homepage.getModuleMenuItemsInSite',(object)array('site_srl'=>$source->site_srl,'mid'=>$module->mid));
+            if(!$items->toBool()) { $db->rollback(); return $items; }
+            $oldItems = (array)$items->data;
+            foreach($oldItems as $item) {
+                $children = executeQuery('menu.getChildMenuCount',$item);
+                if(!$children->toBool() || $children->data->count) {
+                    $db->rollback();
+                    return new BaseObject(-1,'msg_cannot_delete_for_child');
                 }
             }
-            if(!$r->toBool()) { $db->rollback(); VirtualSite::clearCache(); return $r; }
+            $newItem = $import ? $this->insertMenuItem($menu->menu_srl,0,$module->mid,$module->browser_title) : 0;
+            if($newItem instanceof BaseObject) { $db->rollback(); return $newItem; }
+            $removed = array();
+            foreach($oldItems as $item) {
+                $r = executeQuery('menu.deleteMenuItem',$item);
+                if(!$r->toBool()) break;
+                $removed[] = $item;
+            }
+            if($r->toBool()) $r = getController('module')->updateModuleSite($id,$import ? $site : 0,$import ? $cafe->layout_srl : 0);
+            if(!$r->toBool()) {
+                // Undo menu changes before rollback so this also works on MyISAM installations.
+                if($newItem) executeQuery('menu.deleteMenuItem',(object)array('menu_item_srl'=>$newItem));
+                foreach($removed as $item) executeQuery('menu.insertMenuItem',$item);
+                $db->rollback();
+                VirtualSite::clearCache();
+                return $r;
+            }
             $db->commit();
-            getAdminController('menu')->makeXmlFile($menu->menu_srl);
+            $updatedMenus = $newItem ? array($menu->menu_srl=>true) : array();
+            foreach($oldItems as $item) $updatedMenus[$item->menu_srl] = true;
+            foreach(array_keys($updatedMenus) as $menu_srl) getAdminController('menu')->makeXmlFile($menu_srl);
             $this->setRedirectUrl(getNotEncodedUrl('','module','admin','act','dispHomepageAdminSetup','site_srl',$site));
             $this->setMessage('success_updated');
             return $r;
