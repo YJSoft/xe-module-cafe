@@ -76,7 +76,7 @@
                     $output->data[$key] = $GLOBALS['XE_DOCUMENT_LIST'][$document_srl];
                 }
             }
-            Context::set('newest_documents', $output->data);
+            Context::set('newest_documents', (array)$output->data);
             
             // 카페의 최신 댓글 추출
             $output = executeQueryArray('homepage.getNewestComments');
@@ -91,7 +91,7 @@
             Context::set('newest_comments', $output->data);
 
             $logged_info = Context::get('logged_info');
-            if($logged_info->member_srl) {
+            if(!empty($logged_info->member_srl)) {
                 $myargs->member_srl = $logged_info->member_srl;
                 $output = executeQueryArray('homepage.getMyCafes', $myargs);
                 Context::set('my_cafes', $output->data);

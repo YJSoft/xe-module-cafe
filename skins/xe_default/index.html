@@ -72,7 +72,7 @@
                 <span class="tcb tcbSmall logOut"><a href="{getUrl('','module','admin','act','dispHomepageAdminContent')}">{$lang->cmd_management}</a></span>
                 <!--@end-->
 			</div>
-            <!--@if($my_cafes && count($my_cafes))-->
+            <!--@if(!empty($my_cafes))-->
 			<ul class="cafeList">
                 <!--@foreach($my_cafes as $val)-->
 				<li><a href="{getFullSiteUrl($val->domain)}">{htmlspecialchars(cut_str($val->cafe_title,26))}</a></li>

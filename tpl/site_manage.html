@@ -5,7 +5,7 @@
 </div>
 <form method="post" action="{Context::getRequestUri()}" enctype="multipart/form-data" class="x_form-horizontal">
 	<input type="hidden" name="module" value="homepage" />
-	<input type="hidden" name="layout_srl" value="{$selected_layout->layout_srl}" />
+	<input type="hidden" name="layout_srl" value="{$selected_layout->layout_srl}" cond="$selected_layout" />
 	<input type="hidden" name="vid" value="{$site_module_info->domain}" cond="isSiteID($site_module_info->domain)" />
 	<input type="hidden" name="site_srl" value="{$homepage_info->site_srl}" />
 	<input type="hidden" name="act" value="procHomepageUpdateSiteConfig" />
@@ -50,6 +50,7 @@
 		<button class="x_btn x_btn-primary x_pull-right" type="submit">{$lang->cmd_registration}</button>
 	</div>
 </form>
+<block cond="$selected_layout">
 <form id="config_form" ruleset="updateLayout" action="./" enctype="multipart/form-data" method="post">
 	<input type="hidden" name="module" value="layout" />
 	<input type="hidden" name="act" value="procHomepageUpdateLayoutConfig" />
@@ -103,7 +104,7 @@
 			<span class="x_help-block">{$lang->about_header_script}</span>
 		</div>
 	</div>
-	<section class="section" cond="count($selected_layout->extra_var)">
+	<section class="section" cond="!empty($selected_layout->extra_var_count)">
 		<h1>{$lang->extra_vars}</h1>
 		{@$cnt = 1}
 		<block loop="$selected_layout->extra_var => $name, $var">
@@ -131,12 +132,12 @@
 				<label class="x_control-label" for="{$name}"|cond="$var->type!='text'&&$var->type!='textarea'" for="lang_{$name}"|cond="$var->type=='text'||$var->type=='textarea'">{$var->title}</label>
 				<div class="x_controls">
 					<div cond="$var->type == 'text'">
-						<input type="text" name="{$name}" id="{$name}" class="lang_code" value="<!--@if(strpos($var->value, "$user_lang->") !== false)-->{htmlspecialchars($var->value)}<!--@else-->{$var->value}<!--@end-->" />
+						<input type="text" name="{$name}" id="{$name}" class="lang_code" value="<!--@if(strpos($var->value, "$user_lang->") !== false)-->{htmlspecialchars($var->value, ENT_COMPAT, 'UTF-8', false)}<!--@else-->{$var->value}<!--@end-->" />
 					</div>
 
 					<div cond="$var->type == 'textarea'">
 						{@$use_multilang_textarea = true}
-						<textarea name="{$name}" rows="4" cols="42" class="lang_code"><!--@if(strpos($var->value, "$user_lang->") !== false)-->{htmlspecialchars($var->value)}<!--@else-->{$var->value}<!--@end--></textarea>
+						<textarea name="{$name}" rows="4" cols="42" class="lang_code"><!--@if(strpos($var->value, "$user_lang->") !== false)-->{htmlspecialchars($var->value, ENT_COMPAT, 'UTF-8', false)}<!--@else-->{$var->value}<!--@end--></textarea>
 					</div>
 
 					<block cond="$var->type == 'image'">
@@ -165,7 +166,7 @@
 
 					<block cond="$var->type == 'checkbox'">
 						<block loop="$var->options => $key, $val">
-							<label class="x_inline"><input type="checkbox" name="{$name}[]" value="{$key}" checked="checked"|cond="@in_array($key, $var->value)" /> {$val->val}</label>
+							<label class="x_inline"><input type="checkbox" name="{$name}[]" value="{$key}" checked="checked"|cond="in_array((string)$key, $var->value, true)" /> {$val->val}</label>
 						</block>
 					</block>
 
@@ -225,6 +226,7 @@
 	</div>
 </section>
 <iframe name="hiddenIframe" src="about:blank" hidden></iframe>
+</block>
 <script>
 <!--//#content가 있어야 언어 선택기 출력 가능 -->
 if(!jQuery('#content').length) jQuery('.x').parent().attr('id','content');

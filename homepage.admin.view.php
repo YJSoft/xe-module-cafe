@@ -161,7 +161,7 @@
 
             $oModuleModel = &getModel('module');
             $admin_list = $oModuleModel->getSiteAdmin($site_srl);
-            Context::set('admin_list', $admin_list);
+            Context::set('admin_list', (array)$admin_list);
 
             $site = (int)Context::get('site_srl');
             $address = Context::get('import_source');
@@ -192,7 +192,7 @@
 
             $oModuleModel = &getModel('module');
             $admin_list = $oModuleModel->getSiteAdmin($site_srl);
-            Context::set('admin_list', $admin_list);
+            Context::set('admin_list', (array)$admin_list);
 
             require_once _XE_PATH_.'modules/module/VirtualSiteManager.php';
             Context::loadLang('modules/admin/lang');
@@ -226,7 +226,6 @@
         function dispHomepageAdminSiteManage() {
             $args = new stdClass();
             $oModuleModel = &getModel('module');
-            $oMenuAdminModel = &getAdminModel('menu');
             $oLayoutModel = &getModel('layout');
             $oHomepageModel = &getModel('homepage');
 
@@ -237,13 +236,10 @@
             $layout_list = $oLayoutModel->getDownloadedLayoutList();
             Context::set('layout_list', $layout_list);
 
-            // 레이아웃 정보 가져옴
-            $this->selected_layout = $oLayoutModel->getLayout($this->homepage_info->layout_srl);
-            Context::set('selected_layout', $this->selected_layout);
-
-            // 메뉴 목록을 가져옴
-            $menu_list = $oMenuAdminModel->getMenus();
-            Context::set('menu_list', $menu_list);
+            // Use the same presentation of extra variables and checkbox values as the core layout editor.
+            Context::set('layout_srl', $this->homepage_info->layout_srl, false);
+            Context::set('selected_layout', null, false);
+            if($this->homepage_info->layout_srl) getAdminModel('layout')->setLayoutAdminSetInfoView();
 
             if(!Context::get('act')) Context::set('act', 'dispHomepageManage');
 
@@ -320,25 +316,25 @@
                             $args->s_email_address = $search_keyword;
                         break;
                     case 'regdate' :
-                            $args->s_regdate = ereg_replace("[^0-9]","",$search_keyword);
+                            $args->s_regdate = preg_replace('/[^0-9]/', '', $search_keyword);
                         break;
                     case 'regdate_more' :
-                            $args->s_regdate_more = substr(ereg_replace("[^0-9]","",$search_keyword) . '00000000000000',0,14);
+                            $args->s_regdate_more = substr(preg_replace('/[^0-9]/', '', $search_keyword) . '00000000000000',0,14);
                         break;
                     case 'regdate_less' :
-                            $args->s_regdate_less = substr(ereg_replace("[^0-9]","",$search_keyword) . '00000000000000',0,14);
+                            $args->s_regdate_less = substr(preg_replace('/[^0-9]/', '', $search_keyword) . '00000000000000',0,14);
                         break;
                     case 'last_login' :
                             $args->s_last_login = $search_keyword;
                         break;
                     case 'last_login_more' :
-                            $args->s_last_login_more = substr(ereg_replace("[^0-9]","",$search_keyword) . '00000000000000',0,14);
+                            $args->s_last_login_more = substr(preg_replace('/[^0-9]/', '', $search_keyword) . '00000000000000',0,14);
                         break;
                     case 'last_login_less' :
-                            $args->s_last_login_less = substr(ereg_replace("[^0-9]","",$search_keyword) . '00000000000000',0,14);
+                            $args->s_last_login_less = substr(preg_replace('/[^0-9]/', '', $search_keyword) . '00000000000000',0,14);
                         break;
                     case 'extra_vars' :
-                            $args->s_extra_vars = ereg_replace("[^0-9]","",$search_keyword);
+                            $args->s_extra_vars = preg_replace('/[^0-9]/', '', $search_keyword);
                         break;
                 }
             }
@@ -349,15 +345,10 @@
             $args->page = Context::get('page');
             $args->list_count = 40;
             $args->page_count = 5;
-            $output = executeQuery($query_id, $args);
+            $output = executeQueryArray($query_id, $args);
 
             $members = array();
-            if(!empty($output->data)) {
-                foreach($output->data as $key=>$val) {
-                    $members[] = $val->member_srl;
-                }
-            }
-
+            foreach((array)$output->data as $member) $members[] = $member->member_srl;
             $members_groups = $oMemberModel->getMembersGroups($members, $this->site_srl);
             Context::set('members_groups',$members_groups);
 
@@ -390,9 +381,9 @@
 
             $selected_layout = $oLayoutModel->getLayout($this->homepage_info->layout_srl);
 
-            $_menu_info = get_object_vars($selected_layout->menu);
-            $menu = array_shift($_menu_info);
-            Context::set('menu_max_depth', $menu->maxdepth);
+            $menus = isset($selected_layout->menu) ? (array)$selected_layout->menu : array();
+            $menu = reset($menus);
+            Context::set('menu_max_depth', isset($menu->maxdepth) ? $menu->maxdepth : 0);
 
             $this->setTemplateFile('site_menu_manage');
         }
@@ -403,7 +394,7 @@
         function dispHomepageAdminSiteComponent() {
             // 애드온 목록을 가져옴
             $oAddonModel = &getAdminModel('addon');
-            $addon_list = $oAddonModel->getAddonList($this->site_srl);
+            $addon_list = (array)$oAddonModel->getAddonList($this->site_srl);
             Context::set('addon_list', $addon_list);
 			Context::set('addon_count',count($addon_list));
 			

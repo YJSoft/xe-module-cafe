@@ -34,7 +34,6 @@
                     $config->access_type = 'vid';
                     $config->default_domain = '';
                 } else {
-                    $config->creation_group = is_array($config->creation_group) ? $config->creation_group : explode(',',(string)$config->creation_group);
                     if(!isset($config->cafe_main_mid)) $config->cafe_main_mid = 'cafe';
                     if(!isset($config->skin)) $config->skin = 'xe_cafe_v2';
                     if(!isset($config->access_type)) $config->access_type = 'vid';
@@ -48,6 +47,10 @@
                     $part_config = $oModuleModel->getModulePartConfig('homepage', $site_srl);
                     if(!$part_config) $part_config = $config;
                     else $config = $part_config;
+                }
+                if(!isset($config->creation_group) || !is_array($config->creation_group)) {
+                    $groups = isset($config->creation_group) ? $config->creation_group : null;
+                    $config->creation_group = is_scalar($groups) && (string)$groups !== '' ? explode(',', (string)$groups) : array();
                 }
                 $configs[$site_srl] = $config;
             }
@@ -69,12 +72,10 @@
 				break;
 
 				case 'group':
-					if(!is_array($member_info->group_list) || !count($member_info->group_list) || !count($config->creation_group)) return false;
-					$keys = array_keys($member_info->group_list);
-					for($i=0,$c=count($keys);$i<$c;$i++) 
-					{
-						if(in_array($keys[$i],$config->creation_group)) return true;
-					}
+					if(empty($member_info->group_list) || !is_array($member_info->group_list)) return false;
+                    foreach($member_info->group_list as $group_srl => $title) {
+                        if(in_array($group_srl, $config->creation_group)) return true;
+                    }
 				break;
 			}
 

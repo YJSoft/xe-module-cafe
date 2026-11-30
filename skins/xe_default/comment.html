@@ -1,8 +1,8 @@
 <!--#include("header.html")-->
 
-<h3 class="subTitle">{$lang->comment} <span>({number_format($output->total_count)})</span> </h3>
+<h3 class="subTitle">{$lang->comment} <span>({number_format(isset($output->total_count) ? $output->total_count : 0)})</span> </h3>
 
-<!--@if(!count($output->data))-->
+<!--@if(empty($output->data))-->
     <span class="noResult">{$lang->msg_no_result}</span>
 <!--@else-->
     <ul class="searchResult comment">

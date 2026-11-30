@@ -8,8 +8,8 @@ class homepageMobile extends homepageView {
             VirtualSite::enableManagementForms();
 	    $args = new stdClass();
 			$template_path = sprintf("%sm.skins/%s/",$this->module_path, $this->module_info->mskin);
-            if(!is_dir($template_path)||!$this->module_info->skin) {
-                $this->module_info->mskin = 'blue_Fly';
+            if(empty($this->module_info->mskin) || !is_dir($template_path)) {
+                $this->module_info->mskin = 'blueFly';
                 $template_path = sprintf("%sm.skins/%s/",$this->module_path, $this->module_info->mskin);
             }
 
@@ -38,11 +38,11 @@ class homepageMobile extends homepageView {
 					$homepage_list[$key]->memberCount = $member_count->member_count;
 			}
 		}
-		Context::get('homepage_list', $homepage_list);
+		Context::set('homepage_list', $homepage_list);
 
 		$my_cafes = array();
 		$logged_info = Context::get('logged_info');
-		if($logged_info->member_srl) {
+		if(!empty($logged_info->member_srl)) {
 			$myargs->member_srl = $logged_info->member_srl;
 			$output = executeQueryArray('homepage.getMyCafeList', $myargs);
 			$myCafes = $output->data;
@@ -59,7 +59,7 @@ class homepageMobile extends homepageView {
 	    $myargs = new stdClass();
 		$logged_info = Context::get('logged_info');
 		
-		if($logged_info->member_srl) {
+		if(!empty($logged_info->member_srl)) {
 			$myargs->member_srl = $logged_info->member_srl;
 			$myargs->page = Context::get('page');
 			$output = executeQueryArray('homepage.getMyCafeList', $myargs);
@@ -76,8 +76,8 @@ class homepageMobile extends homepageView {
 				foreach($my_cafes as $key => $val){
 					// get cafe site members count 
 					$myargs->site_srl = $val->site_srl;
-					$output = executeQuery('homepage.getSiteMemberCount', $myargs);
-					$member_count = $output->data;
+					$count_output = executeQuery('homepage.getSiteMemberCount', $myargs);
+					$member_count = $count_output->data;
 					$my_cafes[$key]->memberCount = $member_count->member_count;
 				}
 			}
@@ -129,29 +129,17 @@ class homepageMobile extends homepageView {
 		$args->site_srl = $vars->site_srl;
 		$siteInfo = $oHomepageModel->getHomepageInfo($args->site_srl);
 
-		$menu_srl = $siteInfo->first_menu_srl;
+		$menu_srl = !empty($siteInfo->first_menu_srl) ? $siteInfo->first_menu_srl : 0;
 		$php_file = sprintf('%sfiles/cache/menu/%d.php', _XE_PATH_, $menu_srl);
-		@include($php_file);
-		         
-		if($args->start_depth == 2 && !empty($menu->list)) {
-			$t_menu = null;
-			foreach($menu->list as $key => $val) {
-				if($val['selected']) {
-					$t_menu->list = $val['list'];
-					break;
-				}
-			}
-			$menu = $t_menu;
-		}
-
-		$widget_info->menu = $menu->list;
-		$this->_arrangeMenu($arranged_list, $menu->list, 0);
+		if($menu_srl && is_file($php_file)) include $php_file;
+		$widget_info->menu = isset($menu->list) ? $menu->list : array();
+		$arranged_list = array();
+		$this->_arrangeMenu($arranged_list, $widget_info->menu, 0);
 		$widget_info->arranged_menu = $arranged_list;
+		$widget_info->xml_file = sprintf('%sfiles/cache/menu/%d.xml.php', Context::getRequestUri(), $menu_srl);
+		$widget_info->menu_srl = $menu_srl;
 
-		$widget_info->xml_file = sprintf('%sfiles/cache/menu/%d.xml.php',Context::getRequestUri(), $args->menu_srl);
-		$widget_info->menu_srl = $args->menu_srl;
-
-		if($this->selected_node_srl) $widget_info->selected_node_srl = $this->selected_node_srl;
+		if(!empty($this->selected_node_srl)) $widget_info->selected_node_srl = $this->selected_node_srl;
 		Context::set('widget_info', $widget_info);
 
 		$this->setTemplateFile('siteCafeItems');
@@ -160,9 +148,8 @@ class homepageMobile extends homepageView {
 
 	function _arrangeMenu(&$menu, $list, $depth) {
 		if(empty($list)) return;
-		$idx = 0;
 		$list_order = array();
-		foreach($list as $key => $val) {
+		foreach($list as $val) {
 			if(!$val['text']) continue;
 			$obj = new stdClass();
 			$obj->href = $val['href'];
@@ -188,14 +175,14 @@ class homepageMobile extends homepageView {
 			}else{
 				$selected = false;
 			}
-			$list_order[$idx++] = $obj->node_srl;
+			$list_order[] = $obj->node_srl;
 			if($obj->parent_srl) {
 
 				$parent_srl = $obj->parent_srl;
 				$expand = $obj->expand;
 				if($selected) $expand = true;
 
-				while($parent_srl) {
+				while($parent_srl && isset($menu[$parent_srl])) {
 					$menu[$parent_srl]->childs[] = $obj->node_srl;
 					$menu[$parent_srl]->child_count = count($menu[$parent_srl]->childs);
 					if($expand) $menu[$parent_srl]->expand = $expand;
@@ -203,10 +190,11 @@ class homepageMobile extends homepageView {
 					$parent_srl = $menu[$parent_srl]->parent_srl;
 				}
 			}
-			$menu[$key] = $obj;
+			$menu[$obj->node_srl] = $obj;
 
 			if(!empty($val['list'])) $this->_arrangeMenu($menu, $val['list'], $depth+1);
 		}
+		if(!$list_order) return;
 		$menu[$list_order[0]]->first = true;
 		$menu[$list_order[count($list_order)-1]]->last = true;
 	}
