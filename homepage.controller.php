@@ -559,86 +559,61 @@ class homepageController extends homepage
         function triggerMemberMenu(&$content) {
             $site_module_info = Context::get('site_module_info');
             $logged_info = Context::get('logged_info');
-            if(!$site_module_info->site_srl || !$logged_info->member_srl) return new BaseObject();
+            if(empty($site_module_info->site_srl) || empty($logged_info->member_srl)) return new BaseObject();
 
-            if($logged_info->is_admin == 'Y' || $logged_info->is_site_admin) {
-                $oHomepageModel = &getModel('homepage');
-                $oMemberController = &getController('member');
-                $homepage_info = $oHomepageModel->getHomepageInfo($site_module_info->site_srl);
-                if($homepage_info->site_srl) $oMemberController->addMemberMenu('dispHomepageAdminSiteManage','cmd_cafe_setup');
+            if((isset($logged_info->is_admin) && $logged_info->is_admin === 'Y') || !empty($logged_info->is_site_admin)) {
+                $homepage_info = getModel('homepage')->getHomepageInfo($site_module_info->site_srl);
+                if(!empty($homepage_info->site_srl)) getController('member')->addMemberMenu('dispHomepageAdminSiteManage','cmd_cafe_setup');
             }
             return new BaseObject();
         }
 
+        private function getCafeForLayout() {
+            $site = Context::get('site_module_info');
+            if(!isset($site->site_srl) || $site->site_srl < 1 || Context::get('module') === 'admin'
+                || in_array(Context::getRequestMethod(), array('XMLRPC', 'JSON'), true)) return null;
+
+            $output = executeQuery('homepage.getHomepage', (object)array('site_srl' => $site->site_srl));
+            return isset($output->data) && $output->toBool() ? $output->data : null;
+        }
+
         function triggerApplyLayout(&$oModule) {
-            $args = new stdClass();
-            // It does not site, return
-            $site_module_info = Context::get('site_module_info');
-            if($site_module_info->site_srl<1) return new BaseObject();
-
-            // If XMLRPC, JSON, do return 
-            if(in_array(Context::getRequestMethod(),array('XMLRPC','JSON'))) return new BaseObject();
-
-            // If admin page, do return
-            if(Context::get('module')=='admin') return new BaseObject();
-
-            // If popup layout, do return 
-            if(!$oModule || $oModule->getLayoutFile()=='popup_layout.html') return new BaseObject();
-
-            $args->site_srl = $site_module_info->site_srl;
-            $output = executeQuery('homepage.getHomepage', $args);
-            $layout_srl = $output->data->layout_srl;
-
-			if(!$layout_srl) return new BaseObject();
+            if(!is_object($oModule) || $oModule->getLayoutFile() === 'popup_layout.html') return new BaseObject();
 
             $current_module_info = Context::get('current_module_info');
+            // Message views may reach the display trigger before setModuleInfo() has been called on them.
+            if(!is_object($oModule->module_info) && !is_object($current_module_info)) return new BaseObject();
+            $cafe = $this->getCafeForLayout();
+            if(empty($cafe->layout_srl)) return new BaseObject();
 
-			$oModule->module_info->layout_srl = $layout_srl;
-			$current_module_info->layout_srl = $layout_srl;
+            if(!is_object($oModule->module_info)) $oModule->module_info = $current_module_info;
+            if(!is_object($current_module_info)) $current_module_info = $oModule->module_info;
+            $oModule->module_info->layout_srl = $cafe->layout_srl;
+            $current_module_info->layout_srl = $cafe->layout_srl;
+            Context::set('current_module_info', $current_module_info, false);
 
-            Context::set('current_module_info', $current_module_info);
-
-			// 상단 메뉴 설정
-			$oModuleModel = &getModel('module');
-			$config = $oModuleModel->getModuleConfig('homepage');
-			if ($config->top_menu){
-				$oMenuModel = &getAdminModel('menu');
-				$menu_info = $oMenuModel->getMenu($config->top_menu);
-				@include $menu_info->php_file;
-				Context::set('cafe_xe_top_menu', $menu);
-			}
-            Context::set('is_homepage', true);
-
+            $config = getModel('module')->getModuleConfig('homepage');
+            if(!empty($config->top_menu)) {
+                $menu_info = getAdminModel('menu')->getMenu($config->top_menu);
+                if(!empty($menu_info->php_file) && is_file($menu_info->php_file)) {
+                    include $menu_info->php_file;
+                    if(isset($menu)) Context::set('cafe_xe_top_menu', $menu, false);
+                }
+            }
+            Context::set('is_homepage', true, false);
             return new BaseObject();
         }
 
-		function triggerApplyMLayout(&$oModule)
-		{
-		    $args = new stdClass();
-            // It does not site, return
-            $site_module_info = Context::get('site_module_info');
-            if($site_module_info->site_srl<1) return new BaseObject();
+        function triggerApplyMLayout(&$module_info) {
+            if(!is_object($module_info)) return new BaseObject();
+            $cafe = $this->getCafeForLayout();
+            if(empty($cafe->mlayout_srl)) return new BaseObject();
 
-            // If XMLRPC, JSON, do return 
-            if(in_array(Context::getRequestMethod(),array('XMLRPC','JSON'))) return new BaseObject();
-
-            // If admin page, do return
-            if(Context::get('module')=='admin') return new BaseObject();
-
-            $args->site_srl = $site_module_info->site_srl;
-            $output = executeQuery('homepage.getHomepage', $args);
-            $mlayout_srl = $output->data->mlayout_srl;
-
-			if(!$mlayout_srl) return new BaseObject();
-
-            $current_module_info = Context::get('current_module_info');
-			$oModule->mlayout_srl = $mlayout_srl;
-			$current_module_info->mlayout_srl = $mlayout_srl;
-
-			$oModule->use_mobile = 'Y';
-			$current_module_info->use_mobile = 'Y';
-
-            Context::set('current_module_info', $current_module_info);
-		}
+            // moduleHandler.init passes the module info before the core publishes it to Context.
+            $module_info->mlayout_srl = $cafe->mlayout_srl;
+            $module_info->use_mobile = 'Y';
+            Context::set('current_module_info', $module_info, false);
+            return new BaseObject();
+        }
     }
 ?>
